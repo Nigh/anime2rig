@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Anime2Rig · 动作检查</title>
+<style>
+body{margin:0;background:#17191f;color:#eee;font:15px system-ui;display:flex;height:100dvh}
+main{flex:1;display:grid;place-items:center;background:repeating-conic-gradient(#363a44 0 25%,#30343d 0 50%) 0/24px 24px}
+canvas{max-width:100%;max-height:98dvh;min-width:0}
+aside{padding:20px;width:240px;overflow:auto}label,select{display:block;margin:9px 0}select,input[type=range]{width:100%;accent-color:#79dec3}select{padding:7px}small{color:#79dec3}h2{margin:0 0 12px}
+@media(max-width:620px){body{display:block}canvas{max-height:55dvh}aside{width:auto}}
+</style>
+<main><canvas id="stage"></canvas></main><aside>
+<h2>动作检查</h2><small id="qa"></small>
+<label>口型<select id="mouth"></select></label><label>动作<select id="action"></select></label>
+<label>指向 <output id="angle"></output><input id="direction" type="range" min="0" max="360" value="0"></label>
+<label><input id="play" type="checkbox" checked>呼吸与发丝</label>
+<label><input id="debug" type="checkbox">边界与锚点</label>
+<label>缩放<input type="range" id="zoom" min="20" max="180" value="80"></label>
+<hr><div id="list"></div></aside>
+<script src="rig.js"></script><script type="module">
+const el=id=>document.getElementById(id), c=el('stage'),ctx=c.getContext('2d')
+const {layers,size:[w,h],animation:a,qa}=window.rig
+el('qa').textContent=qa.ready?'结构通过 · 待目检':`待生成 ${qa.waiting.length} · 漏像素 ${qa.unassigned} · 变化 ${qa.changed}`
+c.width=c.height=Math.min(2048,Math.ceil(Math.hypot(w,h)*1.5))
+const byId=Object.fromEntries(layers.map(l=>[l.id,l]))
+await Promise.all(layers.map(async l=>{
+ if(l.group)el(l.group).add(new Option(l.state,l.state))
+ const label=document.createElement('label'), check=document.createElement('input')
+ check.type='checkbox';check.checked=true;l.check=check
+ label.append(check,' '+l.id);el('list').prepend(label)
+ l.img=new Image();l.img.src=l.file;await l.img.decode()
+}))
+function pivot([x,y],rad){ctx.translate(x,y);ctx.rotate(rad);ctx.translate(-x,-y)}
+function move(l,t){
+ if(l.parent)move(byId[l.parent],t)
+ if(el('play').checked&&l.id==='torso')ctx.translate(0,a.breath*Math.sin(t))
+ if(el('play').checked&&/hair|side|bangs/.test(l.id))pivot(l.anchor,a.hair*Math.sin(t+.6)*Math.PI/180)
+ if(l.id==='point')pivot(l.anchor,el('direction').value*Math.PI/180)
+}
+function frame(ms){
+ ctx.resetTransform();ctx.clearRect(0,0,c.width,c.height)
+ ctx.translate(c.width/2,c.height/2)
+ const s=el('zoom').value/100*c.width/Math.max(w,h)
+ ctx.scale(s,s);ctx.translate(-w/2,-h/2)
+ el('angle').value=el('direction').value+'°'
+ for(const l of layers){
+  if(!l.check.checked||l.group&&el(l.group).value!==l.state)continue
+  ctx.save();move(l,ms*.002*Math.PI/a.period)
+  ctx.drawImage(l.img,0,0)
+  if(el('debug').checked){
+   const [x,y,r,b]=l.box
+   ctx.strokeStyle='#60ffdb';ctx.strokeRect(x,y,r-x,b-y)
+   ctx.fillStyle='#ff6851';ctx.beginPath();ctx.arc(...l.anchor,4,0,7);ctx.fill()
+  }
+  ctx.restore()
+ }
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script></html>
